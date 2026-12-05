@@ -975,6 +975,7 @@
 			this.keydownExecute = function(e) {
 				const codekey = e.keyCode || e.which;
 				const focused = document.activeElement;
+				if (focused && focused.classList.contains('searchlistbox')) return;
 				const duration = (focused === thumbIndicator) ? 1 : 10;
 
 				const skipMap = {
