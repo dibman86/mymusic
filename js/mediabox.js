@@ -657,10 +657,10 @@
 					timelineContainer.style.setProperty("--progress-position", diff);
 					timelineContainer.classList.add('skip');
 					changeOverlay(diff);
-					/*let t;
-					durer >= 0 ? t='Avancer de' : t = 'Revenir de';
-					Notification(t,`${durer} secondes`);*/
-					thumbIndicatorText.textContent = `${durer}s`;
+					let t;
+					durer >= 0 ? t=`+${durer}s` : t = `${durer}s`;
+					/*Notification(t,`${durer} secondes`);*/
+					thumbIndicatorText.textContent = t;
 					mouseHideelement();
 					timerthumbIndicator = setTimeout(function(){
 						thumbIndicatorText.textContent = '';
