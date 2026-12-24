@@ -778,7 +778,7 @@
 }
 
 .video-controls-container .timeline .thumb-indicator {
-	--scale: 0;
+	--scale: 1;
 	position: absolute;
 	display: block;
 	top: 0;
@@ -819,24 +819,24 @@
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	height: max-content;
-	width: max-content;
+	width: 0;
+	height: 0;
 	margin: auto;
 	padding: 2px;
-	opacity: 0;
 	background: #000;
 	border: 1px solid #fff;
 	border-radius: 6px;
 	font-size: .6em;
 	white-space: nowrap;
-	-webkit-transition:opacity .3s;
-	-moz-transition:opacity .3s;
-	-o-transition:opacity .3s;
-	transition:opacity .3s;
+	-webkit-transition:width .3s,height .3s;
+	-moz-transition:width .3s,height .3s;
+	-o-transition:width .3s,height .3s;
+	transition:width .3s .1s,height .3s .1s;
 }
 
 .timeline-container.skip .thumb-indicator-text {
-	opacity: 1;
+	height: max-content;
+	width: max-content;
 }
 
 .video-controls-container .timeline .current-time-slider{
