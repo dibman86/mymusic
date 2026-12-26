@@ -593,10 +593,19 @@
 	top: 0;
 	bottom: 0;
 	margin: auto;
-	width: 40px;
+	width: 50px;
 	height: 40px;
 	line-height: 40px;
 	background: transparent;
+}
+
+.video-container .revenir span >span,
+.video-container .avancer span >span{
+	display: inline-block;
+	-webkit-transform: scale(1.5);
+	-moz-transform: scale(1.5);
+	-o-transform: scale(1.5);
+	transform: scale(1.5);
 }
 
 .video-container .revenir{
@@ -828,10 +837,10 @@
 	border-radius: 6px;
 	font-size: .6em;
 	white-space: nowrap;
-	-webkit-transition:width .3s,height .3s;
-	-moz-transition:width .3s,height .3s;
-	-o-transition:width .3s,height .3s;
-	transition:width .3s .1s,height .3s .1s;
+	-webkit-transition: width .3s .1s,height .3s .1s;
+	-moz-transition: width .3s .1s,height .3s .1s;
+	-o-transition: width .3s .1s,height .3s .1s;
+	transition: width .3s .1s,height .3s .1s;
 }
 
 .timeline-container.skip .thumb-indicator-text {
