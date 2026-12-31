@@ -205,7 +205,13 @@
 			const currentTimeSlider = timelineContainer.querySelector(".current-time-slider");
 			let player,intervalId,wasPaused;
 			let playerready = false;
-			let timercursor,timeclickout,timerthumbIndicator,startY;
+			let timercursor, timeclickout, timerthumbIndicator, timerResetSkipText, startY;
+			let skipAccumulated = 0;
+			let skipTargetTime = null;
+			let isSkipping = false;
+			let skipHoldTimeout = null;
+			let skipHoldInterval = null;
+			let skipHoldUsed = false;
 			const distance = 100;
 			let isScrubbing = false;
 			let isClicked = false;
@@ -404,14 +410,16 @@
 						runAnime();
 						const duration = event.target.getDuration();
 						this.intervalId = setInterval(function() { 
-							if(event.target.getPlayerState() === 1) {
-								const currenttime = event.target.getCurrentTime();
-								const diff = parseFloat((currenttime/duration));
-								currentTimeElem.textContent = formatDuration(currenttime);
-								timelineContainer.style.setProperty("--progress-position", diff);
-								if(cell !== null) cell.dataset.currenttime = currenttime;
-								changeOverlay(diff);
-							}else{
+							if (event.target.getPlayerState() === 1) {
+								if (!isSkipping && !isScrubbing) {
+									const currenttime = event.target.getCurrentTime();
+									const diff = parseFloat((currenttime / duration));
+									currentTimeElem.textContent = formatDuration(currenttime);
+									timelineContainer.style.setProperty("--progress-position", diff);
+									if (cell !== null) cell.dataset.currenttime = currenttime;
+									changeOverlay(diff);
+								}
+							} else {
 								clearInterval(this.intervalId);
 							}
 						}.bind(this), 250);
@@ -441,9 +449,9 @@
 				})
 				let holdTimeout = null;
 				const endHolding = function(e){
+					if (e.target.closest('.default-click')) return;
 					e.preventDefault();
 					e.stopPropagation();
-					if (e.target.parentElement.classList.contains('default-click')) return;
 					clearTimeout(holdTimeout);
 					let endholdTimeout = setTimeout(function(){
 						if (isHolding){
@@ -462,9 +470,9 @@
 					focusedControls(true);
 				});
 				videoContainer.addEventListener('pointerdown',function(e) {
+					if (e.target.closest('.default-click')) return;
 					e.preventDefault();
 					e.stopPropagation();
-					if (e.target.parentElement.classList.contains('default-click')) return;
 					isHolding = false;
 					holdTimeout = setTimeout(function(){
 						isHolding = true;
@@ -603,6 +611,14 @@
 			}.bind(this);
 			
 			const toggleScrubbing = function(e) {
+				if (isSkipping) {
+					if (timerthumbIndicator) clearTimeout(timerthumbIndicator);
+					skipAccumulated = 0;
+					skipTargetTime = null;
+					isSkipping = false;
+					timelineContainer.classList.remove('skip');
+					thumbIndicatorText.textContent = '';
+				}
 				const rect = timelineContainer.getBoundingClientRect();
 				const percent = Math.min(Math.max(0, e.x - rect.x), rect.width) / rect.width;
 				const currenttime = percent * player.getDuration();
@@ -635,50 +651,144 @@
 				}
 			};
 			
-			revenir.addEventListener("click",function(e){
-				e.preventDefault();
-				e.stopPropagation();
-				skip(-this.durerskip);
-			}.bind(this));
-			
-			avancer.addEventListener("click", function(e){
-				e.preventDefault();
-				e.stopPropagation();
-				skip(this.durerskip);
-			}.bind(this));
-			
-			function skip(durer) {
-				if (playerready){
-					if(timercursor) clearTimeout(timercursor);
-					if(timerthumbIndicator) clearTimeout(timercursor);
+			function scheduleHideSkipIndicator() {
+				if (timerthumbIndicator) clearTimeout(timerthumbIndicator);
+				if (timerResetSkipText) clearTimeout(timerResetSkipText);
+				timerthumbIndicator = setTimeout(function() {
+					timelineContainer.classList.remove('skip');
+					skipAccumulated = 0;
+					skipTargetTime = null;
+					isSkipping = false;
+					timerResetSkipText = setTimeout(function() {
+						if (!timelineContainer.classList.contains('skip')) {
+							thumbIndicatorText.textContent = '';
+						}
+					}, 200);
+				}, 600);
+			}
+
+			function skip(durer, keepOpen) {
+				if (playerready) {
+					if (timercursor) clearTimeout(timercursor);
+					if (timerthumbIndicator) clearTimeout(timerthumbIndicator);
+					if (timerResetSkipText) clearTimeout(timerResetSkipText);
+
 					const duration = player.getDuration();
-					const currenttime = player.getCurrentTime() + durer;
-					const diff = parseFloat((currenttime/duration));
-					player.seekTo(currenttime);
+					if (!duration || isNaN(duration)) return;
+
+					const baseTime = skipTargetTime !== null ? skipTargetTime : player.getCurrentTime();
+					const currenttime = Math.min(duration, Math.max(0, baseTime + durer));
+					const diff = parseFloat((currenttime / duration));
+
+					skipTargetTime = currenttime;
+					skipAccumulated += durer;
+					isSkipping = true;
+
+					player.seekTo(currenttime, true);
+					currentTimeElem.textContent = formatDuration(currenttime);
 					timelineContainer.style.setProperty("--progress-position", diff);
 					timelineContainer.classList.add('skip');
+					if (cell !== null) cell.dataset.currenttime = currenttime;
 					changeOverlay(diff);
-					let t;
-					durer >= 0 ? t=`+${durer}s` : t = `${durer}s`;
-					/*Notification(t,`${durer} secondes`);*/
-					thumbIndicatorText.textContent = t;
+
+					thumbIndicatorText.textContent = skipAccumulated > 0 ? `+${skipAccumulated}s` : `${skipAccumulated}s`;
 					mouseHideelement();
-					timerthumbIndicator = setTimeout(function(){
-						thumbIndicatorText.textContent = '';
-						timelineContainer.classList.remove('skip');
-					},500);
+
+					if (!keepOpen) {
+						scheduleHideSkipIndicator();
+					}
 				}
 			}
-			
+
+			function bindSkipButton(el, durer) {
+				let isButtonHolding = false;
+
+				const stopHold = function() {
+					window.removeEventListener("pointerup", stopHold);
+					window.removeEventListener("pointercancel", stopHold);
+					window.removeEventListener("blur", stopHold);
+
+					if (skipHoldTimeout) {
+						clearTimeout(skipHoldTimeout);
+						skipHoldTimeout = null;
+					}
+					if (skipHoldInterval) {
+						clearInterval(skipHoldInterval);
+						skipHoldInterval = null;
+					}
+					if (isButtonHolding) {
+						isButtonHolding = false;
+						scheduleHideSkipIndicator();
+						setTimeout(function() {
+							skipHoldUsed = false;
+						}, 50);
+					}
+				};
+
+				el.addEventListener("pointerdown", function(e) {
+					if (e.pointerType === "mouse" && e.button !== 0) return;
+					e.preventDefault();
+					e.stopPropagation();
+					if (!playerready) return;
+
+					stopHold();
+					skipHoldUsed = false;
+
+					window.addEventListener("pointerup", stopHold);
+					window.addEventListener("pointercancel", stopHold);
+					window.addEventListener("blur", stopHold);
+
+					skipHoldTimeout = setTimeout(function() {
+						isButtonHolding = true;
+						skipHoldUsed = true;
+						skip(durer, true);
+						skipHoldInterval = setInterval(function() {
+							if (!window.mediaboxopen || !playerready) {
+								stopHold();
+								return;
+							}
+							skip(durer, true);
+						}, 180);
+					}, 280);
+				});
+
+				el.addEventListener("pointerup", function(e) {
+					e.stopPropagation();
+					stopHold();
+				});
+				el.addEventListener("pointercancel", stopHold);
+				el.addEventListener("pointerleave", stopHold);
+
+				el.addEventListener("click", function(e) {
+					e.preventDefault();
+					e.stopPropagation();
+					if (skipHoldUsed) {
+						skipHoldUsed = false;
+						return;
+					}
+					skip(durer, false);
+				});
+			}
+
+			bindSkipButton(revenir, -this.durerskip);
+			bindSkipButton(avancer, this.durerskip);
+
 			function setVideoTime(num) {
-				if (playerready){
-					if(timercursor) clearTimeout(timercursor);
+				if (playerready) {
+					if (timercursor) clearTimeout(timercursor);
+					if (timerthumbIndicator) clearTimeout(timerthumbIndicator);
+					skipAccumulated = 0;
+					skipTargetTime = null;
+					isSkipping = false;
+					timelineContainer.classList.remove('skip');
+					thumbIndicatorText.textContent = '';
+
 					num = num / 10;
 					const duration = player.getDuration();
 					const currenttime = duration * num;
 					player.seekTo(currenttime);
 					timelineContainer.style.setProperty("--progress-position", num);
-					Notification('Emplacement de lecture',`${num * 100}%`);
+					Notification('Emplacement de lecture', `${num * 100}%`);
 				}
 			}
 			
